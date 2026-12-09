@@ -1,0 +1,86 @@
+// Author: BleakNarratives
+// Filename: NostrLogViewer.tsx
+// Path: modmind-shell/components/NostrLogViewer.tsx
+'use client'
+
+import React, { useEffect, useRef, useMemo } from 'react'
+import { useNostrSubscription } from '@/lib/hooks/useNostrSubscription'
+
+interface NostrLogViewerProps {
+  agentPubkeys: string[]
+  relays: string[]
+  kinds?: number[]
+  className?: string
+}
+
+export function NostrLogViewer({
+  agentPubkeys,
+  relays,
+  kinds = [20000, 20001, 20002],
+  className = '',
+}: NostrLogViewerProps) {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const { events, isConnected, error } = useNostrSubscription({
+    relays,
+    filter: { kinds, authors: agentPubkeys, limit: 100 },
+  })
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+    }
+  }, [events.length])
+
+  const parsedLogs = useMemo(() => {
+    return events.map((event) => {
+      let level = 'INFO'
+      let color = 'text-blue-400'
+      if (event.content.includes('[ERROR]')) { level = 'ERROR'; color = 'text-red-500' }
+      else if (event.content.includes('[WARN]')) { level = 'WARN'; color = 'text-yellow-400' }
+      else if (event.content.includes('[DEBUG]')) { level = 'DEBUG'; color = 'text-gray-500' }
+      else if (event.content.includes('[OK]')) { level = 'OK'; color = 'text-green-400' }
+      return {
+        id: event.id,
+        level, color,
+        timestamp: new Date(event.timestamp * 1000),
+        content: event.content,
+        agentId: event.pubkey.slice(0, 8),
+      }
+    })
+  }, [events])
+
+  return (
+    <div className={`flex flex-col h-full bg-black border border-green-900 rounded ${className}`}>
+      <div className="border-b border-green-900 bg-gray-900 p-4">
+        <div className="flex justify-between items-center">
+          <h2 className="text-green-400 font-mono text-lg">$ MODMIND LOG STREAM</h2>
+          <div className="flex items-center gap-2">
+            <div className={`w-2 h-2 rounded-full ${isConnected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
+            <span className="text-xs text-gray-400">{isConnected ? 'Connected' : 'Disconnected'}</span>
+            <span className="text-xs text-gray-500">[{agentPubkeys.length} agents]</span>
+          </div>
+        </div>
+      </div>
+
+      <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 font-mono text-sm bg-black">
+        {error && <div className="text-red-500 mb-2">⚠️ {error}</div>}
+        {parsedLogs.length === 0 && isConnected && (
+          <div className="text-gray-500 text-xs">$ waiting for agent events...</div>
+        )}
+        {parsedLogs.map((log) => (
+          <div key={log.id} className="mb-1 leading-relaxed opacity-0 animate-[fadeIn_0.3s_ease-in-out_forwards]">
+            <span className="text-gray-600">[{log.timestamp.toLocaleTimeString()}]</span>
+            <span className={`ml-2 font-bold ${log.color}`}>{log.level}</span>
+            <span className="ml-2 text-purple-400">{log.agentId}</span>
+            <span className="ml-2 text-gray-200">{log.content}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="border-t border-green-900 bg-gray-900 px-4 py-2 text-xs text-gray-500">
+        <span>{events.length} events • </span>
+        <span>Relays: {relays.length}</span>
+      </div>
+    </div>
+  )
+}
